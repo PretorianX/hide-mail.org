@@ -35,12 +35,15 @@ services:
     image: ${BACKEND_IMAGE:-ghcr.io/pretorianx/hide-mail.org/backend:latest}
     ports:
       - "127.0.0.1:3002:3001"
-      - "25:2525"
+      # Host port 25 is owned by aelomail-mx-router, which forwards Hide Mail
+      # domains and bounce return-paths to backend:2525 over the mail network.
       - "127.0.0.1:9001:9001"
     environment:
       - NODE_ENV=production
       - PORT=${PORT:-3001}
       - SMTP_PORT=${SMTP_PORT:-2525}
+      - SMTP_MAX_CONNECTIONS_PER_IP=${SMTP_MAX_CONNECTIONS_PER_IP:-50}
+      - SMTP_RATE_LIMIT_MAX_PER_IP=${SMTP_RATE_LIMIT_MAX_PER_IP:-600}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379}
       - VALID_DOMAINS=${VALID_DOMAINS}
       - EMAIL_EXPIRATION_SECONDS=${EMAIL_EXPIRATION_SECONDS:-1800}
