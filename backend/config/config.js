@@ -64,6 +64,17 @@ const parsePositiveNumber = (raw, fallback, name) => {
   return parsed;
 };
 
+const parseOptionalPositiveInteger = (raw, name) => {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return null;
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`${name} must be a positive integer`);
+  }
+  return parsed;
+};
+
 const parseTrustProxy = (value) => {
   if (!value || !value.trim()) {
     return ['loopback', 'linklocal', 'uniquelocal'];
@@ -80,6 +91,7 @@ const parseTrustProxy = (value) => {
 const config = {
   port: process.env.PORT || 3001,
   smtpPort: process.env.SMTP_PORT || 2525,
+  smtpProxyPort: parseOptionalPositiveInteger(process.env.SMTP_PROXY_PORT, 'SMTP_PROXY_PORT'),
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
   validDomains: getEmailDomains(),
   emailExpirationSeconds: parseInt(process.env.EMAIL_EXPIRATION_SECONDS || fileConfig.email?.expirationTime || 1800),

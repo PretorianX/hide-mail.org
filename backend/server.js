@@ -29,7 +29,6 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', config.trustProxy);
 const PORT = process.env.PORT || 3001;
-const SMTP_PORT = process.env.SMTP_PORT || 2525;
 
 // Initialize Redis with domains and Forward & Forget service
 (async () => {
@@ -147,16 +146,27 @@ const server = app.listen(PORT, () => {
 metrics.startMetricsServer();
 billingMetricsCollector.start();
 
-// Setup SMTP server to catch emails
-const smtpServer = createSmtpServer();
+// Port 2525 stays clear of PROXY headers so Postfix can deliver bounce mail-back.
+const smtpServer = createSmtpServer({ useProxy: false });
 
 smtpServer.on('error', (err) => {
   logger.error(`SMTP server error: ${err.message}`, err);
 });
 
-smtpServer.listen(SMTP_PORT, () => {
-  logger.info(`SMTP server running on port ${SMTP_PORT}`);
+smtpServer.listen(config.smtpPort, () => {
+  logger.info(`SMTP server running on port ${config.smtpPort}`);
 });
+
+let smtpProxyServer = null;
+if (config.smtpProxyPort) {
+  smtpProxyServer = createSmtpServer({ useProxy: true });
+  smtpProxyServer.on('error', (err) => {
+    logger.error(`SMTP proxy server error: ${err.message}`, err);
+  });
+  smtpProxyServer.listen(config.smtpProxyPort, () => {
+    logger.info(`SMTP proxy server running on port ${config.smtpProxyPort}`);
+  });
+}
 
 // Handle graceful shutdown
 process.on('SIGTERM', () => {
@@ -166,10 +176,16 @@ process.on('SIGTERM', () => {
   server.close(() => {
     logger.info('HTTP server closed');
   });
-  smtpServer.close(() => {
-    logger.info('SMTP server closed');
-    process.exit(0);
-  });
+  let pending = smtpProxyServer ? 2 : 1;
+  const finished = (label) => {
+    logger.info(label);
+    pending -= 1;
+    if (pending === 0) process.exit(0);
+  };
+  smtpServer.close(() => finished('SMTP server closed'));
+  if (smtpProxyServer) {
+    smtpProxyServer.close(() => finished('SMTP proxy server closed'));
+  }
 });
 
-module.exports = { app, server, smtpServer }; 
+module.exports = { app, server, smtpServer, smtpProxyServer }; 
