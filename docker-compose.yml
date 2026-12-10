@@ -35,15 +35,14 @@ services:
     image: ${BACKEND_IMAGE:-ghcr.io/pretorianx/hide-mail.org/backend:latest}
     ports:
       - "127.0.0.1:3002:3001"
-      # Host port 25 is owned by aelomail-mx-router. It forwards Hide Mail
-      # to backend:2526 with PROXY protocol. Port 2525 stays internal for
-      # Postfix bounce mail-back. Do not publish 2526.
+      # Port 2525 stays internal for Postfix bounce mail.
+      # A PROXY listener starts only when SMTP_PROXY_PORT is set. Leave it unpublished.
       - "127.0.0.1:9001:9001"
     environment:
       - NODE_ENV=production
       - PORT=${PORT:-3001}
       - SMTP_PORT=${SMTP_PORT:-2525}
-      - SMTP_PROXY_PORT=${SMTP_PROXY_PORT:-2526}
+      - SMTP_PROXY_PORT=${SMTP_PROXY_PORT:-}
       - SMTP_MAX_CONNECTIONS_PER_IP=${SMTP_MAX_CONNECTIONS_PER_IP:-20}
       - SMTP_RATE_LIMIT_MAX_PER_IP=${SMTP_RATE_LIMIT_MAX_PER_IP:-60}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379}
