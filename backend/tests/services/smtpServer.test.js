@@ -203,6 +203,110 @@ describe('smtpServer security limits (#224)', () => {
   });
 });
 
+const smtpExchangeFrom = (port, preamble, commands) =>
+  new Promise((resolve, reject) => {
+    const socket = net.connect(port, '127.0.0.1');
+    const responses = [];
+    let buffer = '';
+    let idx = 0;
+    let opened = false;
+
+    const sendNext = () => {
+      if (idx < commands.length) {
+        socket.write(`${commands[idx++]}\r\n`);
+      }
+    };
+
+    socket.on('connect', () => {
+      if (preamble) socket.write(preamble);
+    });
+
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      const lines = buffer.split('\r\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line) continue;
+        responses.push(line);
+        if (/^\d{3} /.test(line)) {
+          opened = true;
+          sendNext();
+        }
+      }
+    });
+
+    socket.on('end', () => resolve(responses));
+    socket.on('close', () => resolve(responses));
+    socket.on('error', (err) => {
+      if (opened || responses.length) resolve(responses);
+      else reject(err);
+    });
+  });
+
+describe('smtpServer PROXY protocol client IP', () => {
+  it('uses the PROXY TCP4 address for session.remoteAddress and per-IP rate limiting', async () => {
+    const { server, port, deps } = await startServer({
+      useProxy: true,
+      smtpInbound: { rateLimitMaxPerIp: 1, rateLimitWindowMs: 60000, socketTimeoutMs: 2000 },
+    });
+    const proxy = (ip) => `PROXY TCP4 ${ip} 127.0.0.1 40000 2526\r\n`;
+
+    try {
+      const first = await smtpExchangeFrom(port, proxy('203.0.113.9'), ['EHLO test.example', 'QUIT']);
+      expect(first.some((line) => line.startsWith('250'))).toBe(true);
+      expect(deps.logger.info).toHaveBeenCalledWith('SMTP: New connection from 203.0.113.9');
+
+      const second = await smtpExchangeFrom(port, proxy('203.0.113.9'), ['QUIT']);
+      expect(second.some((line) => line.startsWith('421 '))).toBe(true);
+
+      const other = await smtpExchangeFrom(port, proxy('203.0.113.10'), ['EHLO test.example', 'QUIT']);
+      expect(other.some((line) => line.startsWith('250'))).toBe(true);
+      expect(deps.logger.info).toHaveBeenCalledWith('SMTP: New connection from 203.0.113.10');
+    } finally {
+      await stopServer(server);
+    }
+  });
+
+  it('treats an IPv4-mapped PROXY address as the same client IP', async () => {
+    const { server, port, deps } = await startServer({
+      useProxy: true,
+      smtpInbound: { rateLimitMaxPerIp: 1, rateLimitWindowMs: 60000, socketTimeoutMs: 2000 },
+    });
+
+    try {
+      const mapped = await smtpExchangeFrom(
+        port,
+        'PROXY TCP6 ::ffff:198.51.100.8 ::1 41000 2526\r\n',
+        ['EHLO test.example', 'QUIT']
+      );
+      expect(mapped.some((line) => line.startsWith('250'))).toBe(true);
+      expect(deps.logger.info).toHaveBeenCalledWith('SMTP: New connection from 198.51.100.8');
+
+      const plain = await smtpExchangeFrom(
+        port,
+        'PROXY TCP4 198.51.100.8 127.0.0.1 41001 2526\r\n',
+        ['QUIT']
+      );
+      expect(plain.some((line) => line.startsWith('421 '))).toBe(true);
+    } finally {
+      await stopServer(server);
+    }
+  });
+
+  it('accepts a plain SMTP session when useProxy is off', async () => {
+    const { server, port } = await startServer({ useProxy: false });
+
+    try {
+      const responses = await smtpExchange(port, ['EHLO test.example', 'QUIT']);
+      expect(responses[0]).toMatch(/^220 /);
+      expect(responses.some((line) => line.startsWith('250'))).toBe(true);
+      expect(responses.some((line) => line.startsWith('PROXY'))).toBe(false);
+    } finally {
+      await stopServer(server);
+    }
+  });
+});
+
 describe('smtpServer multi-recipient delivery (#232)', () => {
   it('delivers one message with two valid RCPTs to both mailboxes', async () => {
     const { server, port, deps } = await startServer();

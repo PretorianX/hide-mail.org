@@ -13,6 +13,13 @@ const smtpError = (message, responseCode) => {
   return err;
 };
 
+const normalizeClientIp = (address) => {
+  const raw = String(address || '').trim();
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(raw);
+  if (mapped) return mapped[1];
+  return raw || 'unknown';
+};
+
 /**
  * Create and configure the inbound SMTPServer with size, timeout, recipient, and per-IP limits.
  *
@@ -48,6 +55,7 @@ const createSmtpServer = (options = {}) => {
 
   const smtpServer = new SMTPServer({
     secure: false,
+    useProxy: options.useProxy || false,
     authOptional: true,
     disabledCommands: ['AUTH'],
     logger: options.smtpLogger !== undefined ? options.smtpLogger : true,
@@ -57,7 +65,8 @@ const createSmtpServer = (options = {}) => {
     maxClients: smtpCfg.maxClients,
 
     onConnect(session, callback) {
-      const ip = session.remoteAddress || 'unknown';
+      const ip = normalizeClientIp(session.remoteAddress);
+      session.remoteAddress = ip;
       const now = Date.now();
       cleanupRateEntry(now);
 
