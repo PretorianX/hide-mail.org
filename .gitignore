@@ -139,6 +139,10 @@ dist
 .DS_Store
 Thumbs.db
 
+# Python bytecode from the CVE check scripts
+__pycache__/
+*.pyc
+
 # MHTML files
 *.mhtml
 
