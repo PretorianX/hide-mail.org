@@ -33,6 +33,8 @@ def parse_porcelain(text):
     for line in text.splitlines():
         if not line.strip():
             continue
+        if line.startswith("??"):
+            continue
         if " -> " in line:
             raise PolicyError(f"unexpected rename: {line}")
         if len(line) < 4:
@@ -144,12 +146,7 @@ def _write_pr(payload):
     path.write_text(json.dumps(payload, indent=2) + "\n")
 
 
-def main():
-    repo = Path(os.environ.get("REPO", "."))
-    branch = os.environ.get("FIX_BRANCH", "cve/daily-autofix")
-    subject = os.environ.get("COMMIT_SUBJECT", SUBJECT)
-    base = os.environ.get("BASE_BRANCH", "main")
-    owner = os.environ.get("GITHUB_REPOSITORY_OWNER", "")
+def publish(repo, branch, subject, base, owner):
     report = json.loads(Path("cve-out/report.json").read_text())
     changes = json.loads(Path("cve-out/changes.json").read_text())
     body = cve_report.render_pr_body(report, changes.get("packages", []))
@@ -170,6 +167,19 @@ def main():
     set_output("number", number)
     set_output("url", url)
     set_output("sha", sha)
+
+
+def main():
+    repo = Path(os.environ.get("REPO", "."))
+    branch = os.environ.get("FIX_BRANCH", "cve/daily-autofix")
+    subject = os.environ.get("COMMIT_SUBJECT", SUBJECT)
+    base = os.environ.get("BASE_BRANCH", "main")
+    owner = os.environ.get("GITHUB_REPOSITORY_OWNER", "")
+    try:
+        publish(repo, branch, subject, base, owner)
+    except Exception as exc:
+        _write_pr({"action": "error", "detail": str(exc)})
+        raise
 
 
 if __name__ == "__main__":

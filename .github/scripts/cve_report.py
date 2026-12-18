@@ -355,7 +355,12 @@ def build_report(repo, dry_run, audit_runner=None, lookup=None):
         code, stdout, stderr = runner(AUDIT_COMMAND, tree_path(repo, tree))
         if code not in (0, 1):
             raise AuditError(stderr.strip() or f"npm audit exited {code} in {tree}")
-        advisories.extend(collect_advisories(parse_npm_json(stdout), tree))
+        payload = parse_npm_json(stdout)
+        if "vulnerabilities" not in payload:
+            error = payload.get("error")
+            detail = error.get("summary") if isinstance(error, dict) else ""
+            raise AuditError(detail or stderr.strip() or f"npm audit failed in {tree}")
+        advisories.extend(collect_advisories(payload, tree))
 
     attach_cves(advisories, cached_lookup)
     advisories.sort(
@@ -436,23 +441,27 @@ def package_table(changes):
     return lines
 
 
-def _pr_line(report, pr, checks, merged):
+def _pr_line(report, pr, checks, merged, changes, changes_recorded):
     if report.get("dry_run"):
         return "not opened (dry run)"
-    if not pr or pr.get("action") in {None, "skipped"}:
-        if report.get("trees_to_fix"):
-            return "not opened (lockfile unchanged)"
+    if pr and pr.get("action") == "error":
+        return f"not opened ({pr.get('detail') or 'publish failed'})"
+    if pr and pr.get("number"):
+        number = pr.get("number")
+        url = pr.get("url")
+        link = f"[#{number}]({url})" if url else f"#{number}"
+        if merged:
+            return f"{link} merged"
+        if checks and checks.get("status") == "failed":
+            return f"{link} opened, not merged ({checks.get('detail')})"
+        return f"{link} {pr.get('action')}, not merged"
+    if not report.get("trees_to_fix"):
         return "not opened (no fixable advisory)"
-    number = pr.get("number")
-    url = pr.get("url")
-    link = f"[#{number}]({url})" if url else f"#{number}"
-    if merged:
-        return f"{link} merged"
-    if checks and checks.get("status") == "failed":
-        return f"{link} opened, not merged ({checks.get('detail')})"
-    if pr.get("action") == "error":
-        return f"not opened ({pr.get('detail')})"
-    return f"{link} {pr.get('action')}, not merged"
+    if not changes_recorded:
+        return "not opened (fix step did not finish)"
+    if changes:
+        return "not opened (publish did not finish)"
+    return "not opened (lockfile unchanged)"
 
 
 def _homepage_line(event_name, merged):
@@ -461,7 +470,7 @@ def _homepage_line(event_name, merged):
     return "not run"
 
 
-def render_summary(report, changes, pr, checks, *, merged, event_name):
+def render_summary(report, changes, pr, checks, *, merged, event_name, changes_recorded=True):
     advisories = report.get("advisories") or []
     fixable = sum(1 for row in advisories if row.get("auto_fix"))
     mode = "dry run" if report.get("dry_run") else "apply"
@@ -473,7 +482,7 @@ def render_summary(report, changes, pr, checks, *, merged, event_name):
         f"| Mode | {mode} |",
         f"| Advisories | {len(advisories)} |",
         f"| Fixable without a major bump | {fixable} |",
-        f"| Pull request | {_pr_line(report, pr, checks, merged)} |",
+        f"| Pull request | {_pr_line(report, pr, checks, merged, changes, changes_recorded)} |",
         f"| Homepage check | {_homepage_line(event_name, merged)} |",
         "",
         "### Advisories",
@@ -567,11 +576,12 @@ def summary_main(event_name):
     if report is None:
         write_step_summary("## Daily CVE check\n\nAudit did not complete.\n")
         return
-    changes_doc = _load_json("cve-out/changes.json") or {}
+    changes_doc = _load_json("cve-out/changes.json")
     pr = _load_json("cve-out/pr.json")
     checks = _load_json("cve-out/checks.json")
     merge = _load_json("cve-out/merge.json") or {}
-    changes = changes_doc.get("packages", []) if isinstance(changes_doc, dict) else []
+    changes_recorded = isinstance(changes_doc, dict)
+    changes = changes_doc.get("packages", []) if changes_recorded else []
     text = render_summary(
         report,
         changes,
@@ -579,6 +589,7 @@ def summary_main(event_name):
         checks,
         merged=bool(merge.get("merged")),
         event_name=event_name,
+        changes_recorded=changes_recorded,
     )
     write_step_summary(text)
 

@@ -29,6 +29,11 @@ class WorkflowContractTests(unittest.TestCase):
     def test_push_trigger_recognizes_the_merge_commit(self):
         self.assertIn("startsWith(github.event.head_commit.message, 'fix(deps): resolve reported CVEs')", self.text)
 
+    def test_scan_uses_the_default_branch_and_starts_the_image_build(self):
+        self.assertIn("ref: ${{ github.event.repository.default_branch }}", self.text)
+        self.assertIn("gh workflow run ci.yml --ref", self.text)
+        self.assertIn("actions: write", self.text)
+
 
 if __name__ == "__main__":
     unittest.main()

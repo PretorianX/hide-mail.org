@@ -42,6 +42,10 @@ class BranchGuardTests(unittest.TestCase):
             ["package-lock.json", "backend/package-lock.json"],
         )
 
+    def test_untracked_report_files_are_not_commit_candidates(self):
+        text = " M package-lock.json\n?? cve-out/report.json\n?? cve-out/pr-body.md\n"
+        self.assertEqual(cve_pr.parse_porcelain(text), ["package-lock.json"])
+
     def test_create_and_edit_commands(self):
         create = cve_pr.pr_command(None, "cve/daily-autofix", "main", "fix(deps): resolve reported CVEs", "body.md")
         self.assertEqual(create[:3], ["pr", "create", "--base"])

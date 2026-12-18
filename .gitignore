@@ -143,6 +143,9 @@ Thumbs.db
 __pycache__/
 *.pyc
 
+# CVE check run artifacts
+cve-out/
+
 # MHTML files
 *.mhtml
 

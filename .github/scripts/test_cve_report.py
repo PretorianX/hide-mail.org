@@ -107,6 +107,15 @@ class ParseAuditTests(unittest.TestCase):
         }
         self.assertEqual(cve_report.trees_to_fix(report), ["root", "portal"])
 
+    def test_registry_error_is_not_a_clean_audit(self):
+        def runner(_command, _cwd):
+            payload = '{"error":{"code":"EAI_AGAIN","summary":"request failed"}}'
+            return 1, payload, ""
+
+        with self.assertRaises(cve_report.AuditError) as caught:
+            cve_report.build_report(Path("."), False, audit_runner=runner, lookup=lambda _ghsa: None)
+        self.assertIn("request failed", str(caught.exception))
+
 
 class PolicyTests(unittest.TestCase):
     def setUp(self):
@@ -254,6 +263,21 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("dry run", text)
         self.assertIn("not opened", text)
         self.assertIn("Homepage check", text)
+
+    def test_missing_fix_output_is_not_described_as_an_unchanged_lockfile(self):
+        report = {"dry_run": False, "advisories": [{"auto_fix": True}], "trees_to_fix": ["root"]}
+        text = cve_report.render_summary(
+            report, [], None, None, merged=False, event_name="schedule", changes_recorded=False
+        )
+        self.assertIn("fix step did not finish", text)
+
+    def test_changed_lockfile_without_a_pull_request_is_a_failed_publish(self):
+        report = {"dry_run": False, "advisories": [{"auto_fix": True}], "trees_to_fix": ["root"]}
+        changes = [{"tree": "root", "package": "cross-spawn", "from": "7.0.6", "to": "7.1.2"}]
+        text = cve_report.render_summary(
+            report, changes, None, None, merged=False, event_name="schedule", changes_recorded=True
+        )
+        self.assertIn("publish did not finish", text)
 
 
 if __name__ == "__main__":
