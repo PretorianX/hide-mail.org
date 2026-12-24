@@ -34,6 +34,15 @@ class WorkflowContractTests(unittest.TestCase):
             text = (workflows / name).read_text()
             self.assertIn("workflow_dispatch:", text)
 
+    def test_autofix_dispatch_builds_without_publishing_images(self):
+        text = (Path(__file__).resolve().parents[1] / "workflows" / "ci.yml").read_text()
+        publish = (
+            "github.event_name == 'push' || (github.event_name == 'workflow_dispatch' "
+            "&& github.ref == format('refs/heads/{0}', github.event.repository.default_branch))"
+        )
+        self.assertIn(publish, text)
+        self.assertNotIn("push: ${{ github.event_name != 'pull_request' }}", text)
+
     def test_push_trigger_recognizes_the_merge_commit(self):
         self.assertIn("startsWith(github.event.head_commit.message, 'fix(deps): resolve reported CVEs')", self.text)
 
