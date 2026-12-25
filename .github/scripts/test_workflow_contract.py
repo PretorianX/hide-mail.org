@@ -23,8 +23,25 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("gh pr merge", self.text)
         self.assertIn("fix(deps): resolve reported CVEs", self.text)
         self.assertIn("cve/daily-autofix", self.text)
+        self.assertIn("HEAD_SHA: ${{ steps.pr.outputs.sha }}", self.text)
+        self.assertIn("python3 .github/scripts/check_status.py", self.text)
         self.assertNotIn("--force", self.text)
         self.assertNotIn("npm audit fix --force", self.text)
+
+    def test_required_workflows_can_be_dispatched(self):
+        workflows = Path(__file__).resolve().parents[1] / "workflows"
+        for name in ("ci.yml", "codeql.yml"):
+            text = (workflows / name).read_text()
+            self.assertIn("workflow_dispatch:", text)
+
+    def test_autofix_dispatch_builds_without_publishing_images(self):
+        text = (Path(__file__).resolve().parents[1] / "workflows" / "ci.yml").read_text()
+        publish = (
+            "github.event_name == 'push' || (github.event_name == 'workflow_dispatch' "
+            "&& github.ref == format('refs/heads/{0}', github.event.repository.default_branch))"
+        )
+        self.assertIn(publish, text)
+        self.assertNotIn("push: ${{ github.event_name != 'pull_request' }}", text)
 
     def test_push_trigger_recognizes_the_merge_commit(self):
         self.assertIn("startsWith(github.event.head_commit.message, 'fix(deps): resolve reported CVEs')", self.text)
