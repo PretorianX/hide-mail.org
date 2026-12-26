@@ -36,7 +36,6 @@ import Tls from './pages/Tls.js';
 import Developers from './pages/Developers.js';
 import { LicenseProvider, useLicense } from './context/LicenseContext.js';
 import { trackPageView, analytics } from './services/analytics.js';
-import FinPilotGate from './finpilot/FinPilotGate';
 
 // Component to track page views on route changes
 function PageViewTracker() {
@@ -170,11 +169,9 @@ function App() {
   return (
     <ThemeProvider>
       <Router>
-        <FinPilotGate>
-          <LicenseProvider>
-            <AppContent />
-          </LicenseProvider>
-        </FinPilotGate>
+        <LicenseProvider>
+          <AppContent />
+        </LicenseProvider>
       </Router>
     </ThemeProvider>
   );

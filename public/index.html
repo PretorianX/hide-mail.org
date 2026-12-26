@@ -37,7 +37,7 @@
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
     <title>Hide Mail</title>
     
-    <!-- Google Analytics - Consent-gated, only included in production, never on the FinPilot path -->
+    <!-- Google Analytics - Consent-gated, only included in production -->
     <% if (process.env.NODE_ENV === 'production') { %>
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -52,59 +52,36 @@
 
       (function() {
         var GA_ID = 'G-46KBN1JF5T';
-        var FINPILOT_PATH_SHA256 = '11995827c83accae0f71549e9838b8144afd1d779f3bc0f6bd1393c0f5bfea8f';
-        function firstSegment() {
-          return (location.pathname || '').replace(/^\/+|\/+$/g, '').split('/')[0] || '';
-        }
-        function hex(buffer) {
-          return Array.from(new Uint8Array(buffer)).map(function(b) {
-            return b.toString(16).padStart(2, '0');
-          }).join('');
-        }
-        function bootAnalytics() {
-          function hasAnalyticsConsent() {
-            try {
-              if (window.localStorage.getItem('cookieConsentGiven') !== 'true') return false;
-              var prefs = JSON.parse(window.localStorage.getItem('cookiePreferences') || '{}');
-              return prefs && prefs.analytics === true;
-            } catch (e) {
-              return false;
-            }
-          }
-          function loadGtag() {
-            if (document.querySelector('script[src*="googletagmanager.com/gtag/js"]')) return;
-            var s = document.createElement('script');
-            s.async = true;
-            s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
-            document.head.appendChild(s);
-            gtag('js', new Date());
-            gtag('config', GA_ID);
-          }
-          window.__enableAnalyticsConsent = function() {
-            window['ga-disable-' + GA_ID] = false;
-            gtag('consent', 'update', { analytics_storage: 'granted' });
-            loadGtag();
-          };
-          window.__disableAnalyticsConsent = function() {
-            window['ga-disable-' + GA_ID] = true;
-            gtag('consent', 'update', { analytics_storage: 'denied' });
-          };
-          if (hasAnalyticsConsent()) {
-            window.__enableAnalyticsConsent();
+        function hasAnalyticsConsent() {
+          try {
+            if (window.localStorage.getItem('cookieConsentGiven') !== 'true') return false;
+            var prefs = JSON.parse(window.localStorage.getItem('cookiePreferences') || '{}');
+            return prefs && prefs.analytics === true;
+          } catch (e) {
+            return false;
           }
         }
-        var segment = firstSegment();
-        if (!segment || !window.crypto || !crypto.subtle) {
-          bootAnalytics();
-          return;
+        function loadGtag() {
+          if (document.querySelector('script[src*="googletagmanager.com/gtag/js"]')) return;
+          var s = document.createElement('script');
+          s.async = true;
+          s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
+          document.head.appendChild(s);
+          gtag('js', new Date());
+          gtag('config', GA_ID);
         }
-        crypto.subtle.digest('SHA-256', new TextEncoder().encode(segment)).then(function(buf) {
-          if (hex(buf) === FINPILOT_PATH_SHA256) {
-            window.__FINPILOT_PAGE__ = true;
-            return;
-          }
-          bootAnalytics();
-        }).catch(function() { bootAnalytics(); });
+        window.__enableAnalyticsConsent = function() {
+          window['ga-disable-' + GA_ID] = false;
+          gtag('consent', 'update', { analytics_storage: 'granted' });
+          loadGtag();
+        };
+        window.__disableAnalyticsConsent = function() {
+          window['ga-disable-' + GA_ID] = true;
+          gtag('consent', 'update', { analytics_storage: 'denied' });
+        };
+        if (hasAnalyticsConsent()) {
+          window.__enableAnalyticsConsent();
+        }
       })();
     </script>
     <% } %>
@@ -114,27 +91,7 @@
     
     <!-- AdSense configuration script to ensure correct client ID -->
     <% if (process.env.NODE_ENV === 'production') { %>
-    <script>
-      (function() {
-        var FINPILOT_PATH_SHA256 = '11995827c83accae0f71549e9838b8144afd1d779f3bc0f6bd1393c0f5bfea8f';
-        var segment = (location.pathname || '').replace(/^\/+|\/+$/g, '').split('/')[0] || '';
-        function loadAds() {
-          var s = document.createElement('script');
-          s.src = '%PUBLIC_URL%/adsense-config.js';
-          document.head.appendChild(s);
-        }
-        if (!segment || !window.crypto || !crypto.subtle) {
-          loadAds();
-          return;
-        }
-        crypto.subtle.digest('SHA-256', new TextEncoder().encode(segment)).then(function(buf) {
-          var hex = Array.from(new Uint8Array(buf)).map(function(b) {
-            return b.toString(16).padStart(2, '0');
-          }).join('');
-          if (hex !== FINPILOT_PATH_SHA256) loadAds();
-        }).catch(loadAds);
-      })();
-    </script>
+    <script src="%PUBLIC_URL%/adsense-config.js"></script>
     <% } %>
     
     <!-- AdSense script will be dynamically injected by adsense-config.js -->
