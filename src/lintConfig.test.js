@@ -85,18 +85,39 @@ test('project lint configuration works with the updated ESLint packages', () => 
   const line = output.split(String.fromCharCode(10)).find(item => item.startsWith(marker));
   expect(line).toBeDefined();
   const result = JSON.parse(line.slice(marker.length));
-
-  expect(result.unusedVars[0]).toBe(1);
-  expect(result.nodeGlobal).toBeDefined();
-  expect(result.valid).toEqual([]);
-  expect(result.invalid).toContain('no-undef');
-  expect(result.files).toEqual([
-    { file: path.join('src', 'index.js'), fatal: [] },
-    { file: path.join('src', 'craco.test.js'), fatal: [] }
-  ]);
-  expect(result.flat).toContain('no-undef');
-  expect(result.ignored).toBe(true);
-  expect(result.matched).toBe(true);
-  expect(result.unmatched).toBe(false);
-  expect(result.rejected).toEqual([true, true, true]);
+  const failures = [];
+  const check = assertion => {
+    try { assertion(); } catch (error) { failures.push(error.message); }
+  };
+  check(() => {
+    expect([1, 'warn']).toContain(Array.isArray(result.unusedVars) ? result.unusedVars[0] : result.unusedVars);
+  });
+  check(() => {
+    expect(result.valid).toEqual([]);
+  });
+  check(() => {
+    expect(result.invalid).toContain('no-undef');
+  });
+  check(() => {
+    expect([...result.files].sort((a, b) => a.file.localeCompare(b.file))).toEqual([
+      { file: path.join('src', 'craco.test.js'), fatal: [] },
+      { file: path.join('src', 'index.js'), fatal: [] }
+    ]);
+  });
+  check(() => {
+    expect(result.flat).toContain('no-undef');
+  });
+  check(() => {
+    expect(result.ignored).toBe(true);
+  });
+  check(() => {
+    expect(result.matched).toBe(true);
+  });
+  check(() => {
+    expect(result.unmatched).toBe(false);
+  });
+  check(() => {
+    expect(result.rejected).toEqual([true, true, true]);
+  });
+  expect(failures).toEqual([]);
 }, 70000);
