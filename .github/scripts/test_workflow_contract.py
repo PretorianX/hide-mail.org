@@ -12,7 +12,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.text = WORKFLOW.read_text()
 
     def test_schedule_dispatch_and_homepage(self):
-        self.assertIn("0 6 * * *", self.text)
+        self.assertIn("17 5 * * *", self.text)
         self.assertIn("workflow_dispatch:", self.text)
         self.assertIn("dry_run:", self.text)
         self.assertIn("vars.HOMEPAGE_URL", self.text)
